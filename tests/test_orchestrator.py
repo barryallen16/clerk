@@ -44,12 +44,10 @@ def test_policy_question_triggers_vector_search():
         nonlocal call_count
         call_count += 1
         if call_count == 1:
-            # First call: LLM decides to search for policy
             return _make_chat_resp(
                 tool_calls=[_tool_call("vector_search_hr_policy", {"query": "casual leave allowance"})]
             )
         else:
-            # Second call: LLM answers with retrieved policy
             return _make_chat_resp(content="Employees get 12 casual leaves per year.")
 
     client.chat.completions.create.side_effect = side_effect
@@ -96,10 +94,8 @@ def test_multi_turn_context():
     client.chat.completions.create.side_effect = side_effect
     orchestrator.set_client_for_testing(client)
     try:
-        # First turn
         r1 = orchestrator.run_agentic_workflow("How many casual leaves?", employee_id="EMP101")
         assert "vector_search_hr_policy" in r1["tools"]
-        # Second turn with history
         r2 = orchestrator.run_agentic_workflow("What's my balance?", employee_id="EMP101", history=r1["history"])
         assert r2["history"] is not None
         assert len(r2["history"]) > len(r1["history"])
@@ -115,10 +111,8 @@ def test_multi_turn_booking_succeeds_with_split_keywords():
         nonlocal call_count
         call_count += 1
         if call_count == 1:
-            # Turn 1: user says "Book casual leave for 2 days" -> assistant asks for start date
             return _make_chat_resp(content="Please provide the start date in YYYY-MM-DD.")
         elif call_count == 2:
-            # Turn 2: user replies "2026-06-10" -> model calls submit_leave_request
             return _make_chat_resp(
                 tool_calls=[_tool_call("submit_leave_request", {
                     "employee_id": "EMP101",
@@ -133,11 +127,9 @@ def test_multi_turn_booking_succeeds_with_split_keywords():
     client.chat.completions.create.side_effect = side_effect
     orchestrator.set_client_for_testing(client)
     try:
-        # Turn 1: "Book 2 casual days"
         r1 = orchestrator.run_agentic_workflow("Book 2 casual days", employee_id="EMP101", history=[])
         assert r1["tools"] == []
 
-        # Turn 2: "2026-06-10" - keyword "Book" was in turn 1, date is in turn 2
         r2 = orchestrator.run_agentic_workflow("2026-06-10", employee_id="EMP101", history=r1["history"])
         assert "submit_leave_request" in r2["tools"]
     finally:
@@ -162,5 +154,21 @@ def test_session_history_bounded_by_window():
         assert "Today's Date:" in captured_messages[0]["content"]
     finally:
         orchestrator.set_client_for_testing(None)
+
+
+def test_raw_workflow_returns_metrics():
+    client = MagicMock()
+    resp = _make_chat_resp(content="ok")
+    resp.usage = MagicMock(prompt_tokens=12, completion_tokens=5)
+    client.chat.completions.create.return_value = resp
+    orchestrator.set_client_for_testing(client)
+    try:
+        result = orchestrator.run_agentic_workflow("Hello", employee_id="EMP101")
+    finally:
+        orchestrator.set_client_for_testing(None)
+    assert set(result["metrics"].keys()) == {"latency_ms", "prompt_tokens", "completion_tokens"}
+    assert result["metrics"]["latency_ms"] >= 0
+    assert result["metrics"]["prompt_tokens"] == 12
+    assert result["metrics"]["completion_tokens"] == 5
 
 

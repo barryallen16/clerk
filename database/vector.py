@@ -22,7 +22,7 @@ def parse_markdown_handbook(path: str):
 
     current_chapter = None
     current_section = None
-    current_text = []
+    current_text: list[str] = []
     chunks = []
 
     def flush(chapter, section, text_lines):
@@ -70,7 +70,6 @@ def _collection_handle():
 
         all_ids, all_metas, all_docs = [], [], []
 
-        # 1. Ingest legacy CSV policies if available
         if os.path.exists(POLICIES_CSV_PATH):
             try:
                 with open(POLICIES_CSV_PATH, newline="", encoding="utf-8") as f:
@@ -81,7 +80,6 @@ def _collection_handle():
             except (OSError, csv.Error) as e:
                 print(f"Warning: Failed reading {POLICIES_CSV_PATH}: {e}")
 
-        # 2. Ingest markdown handbook sections
         hb_ids, hb_metas, hb_docs = parse_markdown_handbook(HANDBOOK_MD_PATH)
         all_ids.extend(hb_ids)
         all_metas.extend(hb_metas)

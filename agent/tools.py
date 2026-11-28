@@ -31,6 +31,3 @@ hr_agent_tools = [
         }
     }
 ]
-
-# Backward compatibility alias
-mcp_tools = hr_agent_tools

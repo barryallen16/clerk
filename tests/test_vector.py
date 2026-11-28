@@ -50,8 +50,6 @@ def test_multi_chunk_retrieval(tmp_path, monkeypatch):
     V._client = None
     V.init_vector_db()
 
-    # Multi-intent query touching probation notice and WFH
     r = V.vector_search_hr_policy("probation notice period and remote work", n_results=3)
     assert "Retrieved Policy" in r
-    # Multiple chunks should be separated by delimiter
     assert "---" in r

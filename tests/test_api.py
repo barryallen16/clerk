@@ -46,7 +46,6 @@ def test_multi_turn_session(client, monkeypatch):
     assert r2.status_code == 200
     assert r2.json()["answer"] == "response-2"
 
-    # Session history persisted in SQLite via orchestrator
     assert len(calls) == 2
 
 

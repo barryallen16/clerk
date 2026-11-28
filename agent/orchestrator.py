@@ -1,8 +1,11 @@
 import json
 import logging
+import re
 import sqlite3
+import time
 from contextlib import contextmanager
 from datetime import datetime
+from typing import Any
 
 from openai import OpenAI
 
@@ -59,14 +62,12 @@ def _load_history(employee_id: str):
     with _session_conn() as conn:
         row = conn.execute("SELECT history FROM sessions WHERE emp_id=?", (employee_id,)).fetchone()
         if row:
-            import json
             return json.loads(row["history"])
     return []
 
 
 def _save_history(employee_id: str, history):
     _init_sessions_table()
-    import json
     with _session_conn() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO sessions (emp_id, history, updated_at) VALUES (?,?,datetime('now'))",
@@ -107,70 +108,124 @@ def _msg_to_dict(msg):
     return d
 
 
+def _extract_usage(resp: Any) -> tuple[int, int]:
+    usage = getattr(resp, "usage", None)
+    if usage is None:
+        return 0, 0
+    pt = getattr(usage, "prompt_tokens", 0)
+    ct = getattr(usage, "completion_tokens", 0)
+    return (pt if isinstance(pt, int) else 0, ct if isinstance(ct, int) else 0)
+
+
+def execute_tool_call(
+    name: str,
+    arguments: str | dict[str, Any],
+    employee_id: str,
+    messages: list[dict[str, Any]],
+) -> tuple[str, bool]:
+    if isinstance(arguments, str):
+        try:
+            args = json.loads(arguments)
+        except json.JSONDecodeError:
+            args = {}
+    else:
+        args = arguments or {}
+
+    log.debug("Executing tool: %s %s", name, args)
+    if name == "vector_search_hr_policy":
+        return vector_search_hr_policy(args.get("query", "")), True
+    if name == "submit_leave_request":
+        user_turns = [
+            m.get("content", "")
+            for m in messages
+            if isinstance(m, dict) and m.get("role") == "user"
+        ]
+        combined_user_text = " ".join(user_turns).lower()
+        booking_kw = any(k in combined_user_text for k in ["book", "apply", "deduct", "request", "take"])
+        has_date = bool(re.search(r"\d{4}-\d{2}-\d{2}", combined_user_text))
+        if not (booking_kw and has_date):
+            return json.dumps({"status": "error", "message": "Not an explicit booking request; ask user for details."}), False
+        return (
+            submit_leave_request(
+                employee_id=args.get("employee_id", employee_id),
+                leave_type=args.get("leave_type"),
+                start_date=args.get("start_date"),
+                total_days=args.get("total_days"),
+            ),
+            True,
+        )
+    return json.dumps({"status": "error", "message": f"unknown tool {name}"}), True
+
+
 def run_agentic_workflow(user_prompt, employee_id="EMP123", history=None):
+    t0 = time.perf_counter()
     if history is None:
         history = _load_history(employee_id)
     today_str = datetime.now().strftime("%Y-%m-%d")
     messages = [{"role": "system", "content": SYSTEM_PROMPT.format(employee_id=employee_id, today_date=today_str)}]
     tools_called = []
+    prompt_tokens = 0
+    completion_tokens = 0
     if history:
         messages.extend(history[-MAX_HISTORY_MESSAGES:])
     messages.append({"role": "user", "content": user_prompt})
     log.info("User query: %s", user_prompt)
 
-    for i in range(MAX_ITERS):
-        tc = "auto"
+    for _ in range(MAX_ITERS):
         try:
-            resp = _get_client().chat.completions.create(model=MODEL_NAME, messages=messages, tools=hr_agent_tools, tool_choice=tc)
+            resp = _get_client().chat.completions.create(
+                model=MODEL_NAME, messages=messages, tools=hr_agent_tools, tool_choice="auto"
+            )
         except Exception:
             log.exception("LLM call failed")
             serializable = [_msg_to_dict(m) for m in messages[1:]]
             _save_history(employee_id, serializable)
-            return {"tools": tools_called, "answer": "", "history": serializable}
+            return {
+                "tools": tools_called,
+                "answer": "",
+                "history": serializable,
+                "metrics": {
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                },
+            }
+        pt, ct = _extract_usage(resp)
+        prompt_tokens += pt
+        completion_tokens += ct
         msg = resp.choices[0].message
         messages.append(_msg_to_dict(msg))
         if not msg.tool_calls:
             log.info("Final agent response: %s", msg.content)
             serializable = [_msg_to_dict(m) for m in messages[1:]]
             _save_history(employee_id, serializable)
-            return {"tools": tools_called, "answer": msg.content or "", "history": serializable}
+            return {
+                "tools": tools_called,
+                "answer": msg.content or "",
+                "history": serializable,
+                "metrics": {
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                },
+            }
         for tc in msg.tool_calls:
             name = tc.function.name
-            try:
-                args = json.loads(tc.function.arguments)
-            except json.JSONDecodeError:
-                args = {}
-            log.debug("Executing tool: %s %s", name, args)
-            if name == "vector_search_hr_policy":
+            result, should_record = execute_tool_call(name, tc.function.arguments, employee_id, messages)
+            if should_record:
                 tools_called.append(name)
-                result = vector_search_hr_policy(args.get("query", ""))
-            elif name == "submit_leave_request":
-                import re
-                user_turns = [
-                    m.get("content", "") for m in messages
-                    if isinstance(m, dict) and m.get("role") == "user"
-                ]
-                combined_user_text = " ".join(user_turns).lower()
-                booking_kw = any(k in combined_user_text for k in ["book", "apply", "deduct", "request", "take"])
-                has_date = bool(re.search(r"\d{4}-\d{2}-\d{2}", combined_user_text))
-                if not (booking_kw and has_date):
-                    result = json.dumps({"status": "error", "message": "Not an explicit booking request; ask user for details."})
-                    messages.append({"role": "tool", "tool_call_id": tc.id, "name": name, "content": str(result)})
-                    log.debug("Tool result: %s", result)
-                    continue
-                tools_called.append(name)
-                result = submit_leave_request(
-                    employee_id=args.get("employee_id", employee_id),
-                    leave_type=args.get("leave_type"),
-                    start_date=args.get("start_date"),
-                    total_days=args.get("total_days"),
-                )
-            else:
-                tools_called.append(name)
-                result = json.dumps({"status": "error", "message": f"unknown tool {name}"})
             log.debug("Tool result: %s", result)
             messages.append({"role": "tool", "tool_call_id": tc.id, "name": name, "content": str(result)})
     log.warning("Max iterations reached")
     serializable = [_msg_to_dict(m) for m in messages[1:]]
     _save_history(employee_id, serializable)
-    return {"tools": tools_called, "answer": "", "history": serializable}
+    return {
+        "tools": tools_called,
+        "answer": "",
+        "history": serializable,
+        "metrics": {
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+        },
+    }
