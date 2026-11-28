@@ -33,7 +33,6 @@ body {
   min-height: 100dvh;
 }
 
-/* Sidebar */
 .side {
   background: var(--panel);
   border-right: 1px solid var(--line);
@@ -184,7 +183,6 @@ body {
   font-family: "Geist", monospace;
 }
 
-/* Main Area */
 .main {
   display: flex;
   flex-direction: column;
@@ -228,7 +226,6 @@ body {
   font-size: 14px;
 }
 
-/* Log & Message Bubbles */
 .log {
   flex: 1;
   padding: 28px 32px;
@@ -322,7 +319,6 @@ body {
   line-height: 1.6;
 }
 
-/* Tool badges */
 .tools-list {
   margin-top: 10px;
   padding-top: 10px;
@@ -372,7 +368,6 @@ body {
   flex-shrink: 0;
 }
 
-/* Input Bar */
 .inputbar {
   display: flex;
   align-items: center;
@@ -439,7 +434,6 @@ body {
   height: 20px;
 }
 
-/* Loader */
 .loader-box {
   display: flex;
   align-items: center;
@@ -479,7 +473,6 @@ body {
   border: 1px solid var(--line);
 }
 
-/* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -488,7 +481,6 @@ body {
   }
 }
 
-/* Responsive */
 @media (max-width: 720px) {
   .shell { grid-template-columns: 1fr; }
   .side { border-right: none; border-bottom: 1px solid var(--line); padding: 16px; }

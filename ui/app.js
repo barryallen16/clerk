@@ -7,7 +7,6 @@ const btnReset = document.getElementById("btn-reset");
 
 let isSubmitting = false;
 
-// Pixelarticons SVGs (24x24 retro grid)
 const ICONS = {
   loader: `<svg class="pixel-icon spin" viewBox="0 0 24 24" fill="currentColor"><path d="M13 22h-2v-6h2v6Zm-6-3H5v-2h2v2Zm12 0h-2v-2h2v2ZM9 17H7v-2h2v2Zm8 0h-2v-2h2v2Zm-9-4H2v-2h6v2Zm14 0h-6v-2h6v2ZM9 9H7V7h2v2Zm8 0h-2V7h2v2Zm-4-1h-2V2h2v6ZM7 7H5V5h2v2Zm12 0h-2V5h2v2Z"/></svg>`,
   zap: `<svg class="pixel-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M4 13h8v6h2v2h-2v2h-2v-8H2v-4h2v2Zm12 6h-2v-2h2v2Zm2-2h-2v-2h2v2Zm2-2h-2v-2h2v2Zm-6-6h8v4h-2v-2h-8V5h-2V3h2V1h2v8Zm-8 2H4V9h2v2Zm2-2H6V7h2v2Zm2-2H8V5h2v2Z"/></svg>`,
@@ -19,7 +18,7 @@ const ICONS = {
 function renderEmptyState() {
   log.innerHTML = `
     <div class="empty">
-      <p class="empty-title">Ask a policy question or execute a leave request:</p>
+      <p class="empty-title">Ask a policy question or request leave:</p>
       <div class="chips">
         <button type="button" class="chip" data-query="Do I need a doctor's note for 3 days sick leave?">
           <span class="chip-icon">${ICONS.file}</span>
@@ -64,7 +63,7 @@ function loadingBubble() {
     <div class="role">agent</div>
     <div class="loader-box">
       <span class="loader-icon">${ICONS.loader}</span>
-      <span class="loader-status">Running agent workflow</span>
+      <span class="loader-status">Running query</span>
       <span class="loader-timer">0.0s</span>
     </div>
   `;
@@ -130,7 +129,6 @@ form.addEventListener("submit", (e) => {
   submitQuery(q.value.trim());
 });
 
-// Clickable suggestion chips
 document.addEventListener("click", (e) => {
   const chip = e.target.closest(".chip");
   if (!chip) return;
@@ -140,7 +138,6 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// Reset session button
 if (btnReset) {
   btnReset.addEventListener("click", async () => {
     const empId = emp.value.trim() || "EMP123";
@@ -165,7 +162,6 @@ if (btnReset) {
   });
 }
 
-// Initial mount
 window.addEventListener("DOMContentLoaded", () => {
   if (!log.children.length) {
     renderEmptyState();

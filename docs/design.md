@@ -1,34 +1,37 @@
-# Design and Trade-offs
+# Design and trade-offs
 
 ## Why local inference
 
-The data is HR records.
-Sending employee records and internal policy queries to a hosted cloud API introduces privacy and compliance risks for enterprise teams.
-Running the model in-house keeps all data on the machine.
-The operational cost is bounded model quality and reliance on local hardware.
+The database holds HR records.
+Sending employee records and internal policy questions to a hosted cloud API creates privacy and compliance exposure.
+Running inference locally keeps all data on the machine, at the cost of smaller model capacity and dependence on local hardware.
 
 ## Why RAG instead of fine-tuning
 
-Policies change frequently.
-Re-training or fine-tuning weights for every policy amendment is slow and resource-intensive.
-Storing policies in ChromaDB with semantic section chunking means an update is a single Markdown edit and re-index.
+HR policies change often.
+Fine-tuning model weights for every policy edit takes too long and requires GPU runs.
+Keeping policies in ChromaDB as section-level Markdown chunks means an update is one Markdown edit and a re-index.
 
-## Why structured tool calling instead of free-form SQL
+## Why structured tool calling instead of raw SQL
 
-The model never generates raw SQL.
-It selects typed functions with strict JSON schemas.
-This prevents prompt-injection attacks and hallucinated table queries.
-The trade-off is that every new operational capability requires an explicit tool definition and handler.
+The model never writes SQL.
+It calls typed Python functions defined by strict JSON schemas, which blocks prompt-injected queries and hallucinated table names.
+Each new action requires writing and registering a new tool handler.
+
+## Orchestration, MCP, and evaluation
+
+The default loop in `agent/orchestrator.py` and the LangGraph implementation in `agent/graph.py` share the same tools and database layer.
+`mcp_server.py` wraps those same tools over stdio so external MCP clients can call them without going through FastAPI.
+`eval/run_eval.py` runs 14 fixed scenarios (`eval/cases.py`) against an isolated temporary database and supports `--mode compare` to benchmark orchestrator modes on the same cases.
 
 ## Trade-offs accepted
 
-- Multi-turn context: Persistent session store in SQLite (`sessions` table) keyed by employee ID with a 20-message sliding window to prevent context window exhaustion.
-- Caller identity verification: Strict `X-Employee-ID` header validation that rejects mismatched body requests with a `403 Forbidden` response.
-- SQLite: Suitable for local dev and demo workloads. Move to PostgreSQL with connection pooling under concurrent multi-user load.
-- Local model evaluation: Measured through a deterministic 14-scenario evaluation harness (`eval/cases.py`).
+Session history is stored in SQLite (`sessions` table) keyed by employee ID and capped at a 20-message sliding window so prompts do not overflow small local context windows.
+Caller identity relies on the `X-Employee-ID` header, and mismatched body IDs return `403 Forbidden`.
+SQLite handles local single-user workloads and needs to be swapped for PostgreSQL with connection pooling before multi-user deployment.
 
-## What I would do next
+## Next steps
 
-- Hybrid search combining BM25 keyword matching with vector embeddings, paired with a cross-encoder reranker.
-- Manager approval state machines for leave deductions rather than immediate commits.
-- Cryptographically signed JWT validation at an API gateway.
+- Combine BM25 keyword matching with vector search and a cross-encoder reranker.
+- Add a pending-approval state machine for leave requests instead of immediate balance deductions.
+- Validate signed JWTs at an API gateway in front of FastAPI.

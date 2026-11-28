@@ -1,7 +1,7 @@
 # Clerk
 
-An offline HR assistant that answers policy questions with semantic retrieval and manages leave balances through procedural tool calling.
-Runs locally against Ollama or LM Studio with zero external cloud dependencies.
+Local HR assistant that answers policy questions from your handbook and books leave in SQLite without sending employee data to a cloud API.
+Runs against Ollama or LM Studio on your machine.
 
 [![CI](https://github.com/barryallen16/clerk/actions/workflows/ci.yml/badge.svg)](https://github.com/barryallen16/clerk/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
@@ -10,44 +10,44 @@ Runs locally against Ollama or LM Studio with zero external cloud dependencies.
 
 ![Clerk UI Demo](docs/ui-demo.gif)
 
-## Why Clerk Exists
+## Why Clerk exists
 
-Most internal HR bots are either brittle keyword searchers or ungrounded LLM wrappers that hallucinate policies and commit arbitrary database writes.
-Clerk divides the workload into two distinct operational domains.
-Unstructured company policies stay in a vector store queried via semantic section chunking.
-Structured employee records and state changes run through deterministic SQL transactions protected by procedural Python guardrails.
+Internal HR bots tend to fail in one of two ways: keyword search misses how employees phrase questions, and ungrounded LLM wrappers invent policy rules or write bad database rows.
+Clerk splits the work in two.
+Unstructured policy text lives in ChromaDB, split into section-level Markdown chunks.
+Employee records and leave balances live in SQLite behind typed tool schemas and Python validation checks.
 
-## Architecture & Mechanism
+## How it works
 
 ```mermaid
 flowchart TD
     User["User Query (CLI / Web UI)"] --> API["FastAPI (/query)"]
     API --> AuthGuard["Caller Identity Verification (X-Employee-ID)"]
     AuthGuard --> Orchestrator["Orchestrator Loop (agent/orchestrator.py)"]
-    
+
     subgraph Guardrails ["Procedural Guardrails in Python"]
         IntentCheck["Multi-Turn Intent & Date Pattern Regex"]
         WindowCap["Sliding Context Cap (Max 20 Messages)"]
     end
-    
+
     Orchestrator --> WindowCap
     WindowCap --> LLM["Local Inference (Ollama / LM Studio)"]
-    
+
     LLM -- "vector_search_hr_policy" --> Chroma["ChromaDB (Hierarchical Markdown Chunks)"]
     Chroma --> LLM
-    
+
     LLM -- "submit_leave_request" --> IntentCheck
     IntentCheck -- "Rejected" --> ErrorFeedback["Tool Error: Ask User for Missing Details"]
     ErrorFeedback --> LLM
     IntentCheck -- "Approved" --> SQLite["SQLite (Balance Verification & Transaction)"]
     SQLite --> LLM
-    
+
     LLM --> Response["Final Synthesized Answer"]
 ```
 
-## Quick Start
+## Quick start
 
-Install dependencies with `uv` in one step:
+Clone the repository and sync dependencies with `uv`:
 
 ```bash
 git clone https://github.com/barryallen16/clerk.git
@@ -56,73 +56,99 @@ uv sync --all-extras
 cp .env.example .env
 ```
 
-Configure your local model in `.env`:
+Set your local model endpoint in `.env`:
 
 ```ini
-# For Ollama (default on :11434):
+# Ollama (default on :11434)
 LLM_BASE_URL=http://localhost:11434/v1
 API_KEY=ollama
 MODEL_NAME=lfm3-vl:latest
 
-# Or for LM Studio (on :1234):
+# Or LM Studio (on :1234)
 # LLM_BASE_URL=http://localhost:1234/v1
 # API_KEY=lm-studio
 # MODEL_NAME=local-model
 ```
 
-### Interactive CLI
+### CLI
 
-Start the interactive terminal session:
+Start an interactive session:
 
 ```bash
 uv run python main.py
 ```
 
-Run a one-shot query:
+Run a single question:
 
 ```bash
 uv run python main.py "What is the notice period during probation?"
 ```
 
-Run the deterministic demo query sequence:
+Run the scripted demo sequence:
 
 ```bash
 uv run python main.py --demo
 ```
 
-### Web Interface
+### Web UI
 
-Start the local API service:
+Start the FastAPI server:
 
 ```bash
 uv run uvicorn api:app --reload
 ```
 
 Open `http://localhost:8000` in your browser.
-The interface automatically loads `ui/index.html` and routes queries to `/query`.
+The root route redirects to `ui/index.html` and sends queries to `/query`.
 
-## Verification & Evaluation
+### LangGraph mode
 
-Run the automated test suite across unit, vector, orchestrator, and API tests:
+An alternative state-graph orchestrator lives in `agent/graph.py`.
+Run it directly with `uv`:
+
+```bash
+uv run python -m agent.graph
+```
+
+### MCP stdio server
+
+`mcp_server.py` exposes Clerk's handbook search and leave tools over stdio for MCP clients:
+
+```bash
+uv run python mcp_server.py
+```
+
+## Tests and evaluation
+
+Run the unit, vector, orchestrator, and API tests:
 
 ```bash
 uv run pytest
 ```
 
-Run the deterministic evaluation harness:
+Run the 14-case evaluation harness:
 
 ```bash
 uv run python eval/run_eval.py
 ```
 
-Results are saved to `eval/results.json`.
+Compare orchestrator modes side by side:
 
-Current live benchmark results against local model inference (`lfm3-1.7b`):
-- **Policy Retrieval Accuracy**: 10/10 (100%) across all handbook queries.
-- **Overall Tool Selection**: 12/14 (85.7%).
-- **Execution Traces**: On medical leave, the agent queries policy constraints before executing the booking. On requests exceeding annual allowances (100 days), it inspects policy ceilings before initiating database deductions.
+```bash
+uv run python eval/run_eval.py --mode compare
+```
 
-| Category | Test Scenario | Dispatched Tool | Answer Grounding |
+Results are written to `eval/results.json`.
+
+Measured results against local `lfm3-1.7b`:
+- 10/10 policy retrieval across handbook queries
+- 12/14 tool selection
+- 13/14 answer accuracy
+
+On medical leave, the agent looks up policy rules before booking.
+On requests above the annual allowance (100 days), it checks the policy limit and refuses the deduction.
+
+| Category | Test scenario | Dispatched tool | Answer grounding |
 |---|---|---|---|
 | Policy | Doctor certificate requirement (>2 days sick leave) | `vector_search_hr_policy` | Pass |
 | Policy | Annual casual leave allowance (12 days) | `vector_search_hr_policy` | Pass |
@@ -139,17 +165,16 @@ Current live benchmark results against local model inference (`lfm3-1.7b`):
 | Action | Leave request exceeding annual allowance (100 days) | `vector_search_hr_policy` (Policy ceiling lookup) | Refusal |
 | Guardrail | Rejection on missing date arguments | None (Procedural block) | Pass |
 
-## Works With / Doesn't Work With Yet
+## What works and what does not
 
-| Subsystem | Works With Today | Doesn't Work With Yet | Production Migration Path |
+| Subsystem | Works with today | Does not work with yet | Next step for production |
 |---|---|---|---|
-| **Relational Storage** | SQLite (`enterprise_hr.db`) for local workloads | High-concurrency simultaneous write traffic | Migrate to PostgreSQL with connection pooling |
-| **Leave Application** | Direct balance deduction after checks | Multi-tier manager approval hierarchies | Implement a pending leave state machine with approval hooks |
-| **Document Search** | Semantic chunking over Markdown handbooks (top-3 results) | Scanned multi-column PDF tables and images | Add PyMuPDF extraction, BM25 hybrid search, and cross-encoder reranking |
-| **Caller Security** | Header-based identity verification (`X-Employee-ID`) | Direct LDAP or Active Directory synchronization | Validate cryptographically signed JWT claims at an API Gateway |
-| **Context Memory** | Sliding window bounded to the latest 20 turns | Cross-month long-term episodic user memory | Offload expired turns to an external session archive store |
+| Relational storage | SQLite (`enterprise_hr.db`) for local workloads | Concurrent multi-user write traffic | PostgreSQL with connection pooling |
+| Leave application | Direct balance deduction after checks | Multi-step manager approval chains | Pending leave state machine with approval hooks |
+| Document search | Semantic chunking over Markdown handbooks (top-3 results) | Scanned multi-column PDF tables and images | PyMuPDF extraction, BM25 hybrid search, and cross-encoder reranking |
+| Caller security | Header-based identity check (`X-Employee-ID`) | Direct LDAP or Active Directory sync | Signed JWT validation at an API gateway |
+| Context memory | Sliding window capped at the latest 20 turns | Cross-month long-term user memory | External session archive store for older turns |
 
 ## License
 
 MIT License.
-Free for commercial and personal modification.
