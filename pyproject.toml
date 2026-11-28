@@ -7,6 +7,8 @@ dependencies = [
     "openai>=1.40",
     "chromadb>=0.5",
     "python-dotenv>=1.0",
+    "langgraph>=1.2.24",
+    "mcp>=2.3.0",
 ]
 
 [project.optional-dependencies]
@@ -20,6 +22,9 @@ include = ["agent*", "database*", "tests*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.mypy]
+explicit_package_bases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
