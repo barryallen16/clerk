@@ -61,12 +61,6 @@ body {
   color: var(--accent);
 }
 
-.icon.small {
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-}
-
 .brand .icon {
   color: var(--fg);
 }
@@ -126,8 +120,13 @@ body {
   background: var(--panel-alt);
 }
 
-.btn-ghost:active {
+.btn-ghost:active:not(:disabled) {
   transform: translateY(1px);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .btn-ghost svg {
@@ -283,7 +282,14 @@ body {
 
 .chip-icon {
   color: var(--muted);
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.chip-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
 .msg {
@@ -317,6 +323,8 @@ body {
 .msg .body {
   color: var(--fg);
   line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .tools-list {

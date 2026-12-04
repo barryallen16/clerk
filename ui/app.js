@@ -12,7 +12,6 @@ const ICONS = {
   zap: `<svg class="pixel-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M4 13h8v6h2v2h-2v2h-2v-8H2v-4h2v2Zm12 6h-2v-2h2v2Zm2-2h-2v-2h2v2Zm2-2h-2v-2h2v2Zm-6-6h8v4h-2v-2h-8V5h-2V3h2V1h2v8Zm-8 2H4V9h2v2Zm2-2H6V7h2v2Zm2-2H8V5h2v2Z"/></svg>`,
   file: `<svg class="pixel-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M18 22H6v-2h12v2ZM6 20H4V4h2v16ZM16 4h-2v4h4V6h2v14h-2V10h-6V4H6V2h10v2Zm2 2h-2V4h2v2Z"/></svg>`,
   calendar: `<svg class="pixel-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 22H5v-2h14v2ZM5 8h14V6h2v14h-2V10H5v10H3V6h2v2Zm12-4h2v2H5V4h2V2h2v2h6V2h2v2Z"/></svg>`,
-  reload: `<svg class="pixel-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M10 16h10v2H10v4H8v-2H6v-2H4v-2h2v-2h2v-2h2v4Zm12 0h-2v-5h2v5ZM4 13H2V8h2v5Zm12-9h2v2h2v2h-2v2h-2v2h-2V8H4V6h10V2h2v2Z"/></svg>`,
 };
 
 function renderEmptyState() {
@@ -40,17 +39,41 @@ function bubble(role, text, tools) {
   const div = document.createElement("div");
   div.className = "msg " + role;
 
-  let toolsHtml = "";
-  if (role === "agent") {
-    if (tools && tools.length) {
-      const tags = tools.map((t) => `<span class="tool-tag">${ICONS.zap}<span>${t}</span></span>`).join("");
-      toolsHtml = `<div class="tools-list">${tags}</div>`;
+  const roleEl = document.createElement("div");
+  roleEl.className = "role";
+  roleEl.textContent = role;
+  div.appendChild(roleEl);
+
+  const bodyEl = document.createElement("div");
+  bodyEl.className = "body";
+  bodyEl.textContent = text;
+  div.appendChild(bodyEl);
+
+  if (role === "agent" && tools !== undefined && tools !== null) {
+    const toolsEl = document.createElement("div");
+    toolsEl.className = "tools-list";
+    if (tools.length) {
+      for (const t of tools) {
+        const tag = document.createElement("span");
+        tag.className = "tool-tag";
+        tag.innerHTML = ICONS.zap;
+        const label = document.createElement("span");
+        label.textContent = t;
+        tag.appendChild(label);
+        toolsEl.appendChild(tag);
+      }
     } else {
-      toolsHtml = `<div class="tools-list"><span class="memory-tag">${ICONS.file}<span>answered from session context</span></span></div>`;
+      const tag = document.createElement("span");
+      tag.className = "memory-tag";
+      tag.innerHTML = ICONS.file;
+      const label = document.createElement("span");
+      label.textContent = "answered from session context";
+      tag.appendChild(label);
+      toolsEl.appendChild(tag);
     }
+    div.appendChild(toolsEl);
   }
 
-  div.innerHTML = `<div class="role">${role}</div><div class="body">${text}</div>${toolsHtml}`;
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
   return div;
@@ -91,6 +114,13 @@ q.addEventListener("input", () => {
   btn.disabled = isSubmitting || q.value.trim() === "";
 });
 
+function formatErrorDetail(detail, status) {
+  if (Array.isArray(detail)) {
+    return detail.map((d) => d.msg || JSON.stringify(d)).join("; ") || `Request failed (${status})`;
+  }
+  return detail || `Request failed (${status})`;
+}
+
 async function submitQuery(text) {
   if (!text || isSubmitting) return;
 
@@ -98,6 +128,7 @@ async function submitQuery(text) {
   q.value = "";
   isSubmitting = true;
   btn.disabled = true;
+  if (btnReset) btnReset.disabled = true;
 
   const loader = loadingBubble();
   try {
@@ -110,16 +141,25 @@ async function submitQuery(text) {
       },
       body: JSON.stringify({ query: text, employee_id: empId }),
     });
-    const data = await res.json();
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {}
     loader.remove();
-    bubble("agent", data.answer || "(no answer)", data.tools);
+    if (!res.ok) {
+      q.value = text;
+      bubble("agent", formatErrorDetail(data.detail, res.status), null);
+      return;
+    }
+    bubble("agent", data.answer || "(no answer)", data.answer ? (data.tools || []) : null);
   } catch (err) {
     loader.remove();
     q.value = text;
-    bubble("agent", "Network error: " + err.message + " - your text was restored.");
+    bubble("agent", "Network error: " + err.message + " - your text was restored.", null);
   } finally {
     isSubmitting = false;
     btn.disabled = q.value.trim() === "";
+    if (btnReset) btnReset.disabled = false;
     q.focus();
   }
 }
@@ -140,10 +180,11 @@ document.addEventListener("click", (e) => {
 
 if (btnReset) {
   btnReset.addEventListener("click", async () => {
+    if (isSubmitting) return;
     const empId = emp.value.trim() || "EMP123";
     btnReset.disabled = true;
     try {
-      await fetch("/reset", {
+      const res = await fetch("/reset", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -151,6 +192,13 @@ if (btnReset) {
         },
         body: JSON.stringify({ employee_id: empId }),
       });
+      if (!res.ok) {
+        let data = {};
+        try {
+          data = await res.json();
+        } catch {}
+        throw new Error(formatErrorDetail(data.detail, res.status));
+      }
       renderEmptyState();
       q.value = "";
       q.focus();
@@ -166,5 +214,6 @@ window.addEventListener("DOMContentLoaded", () => {
   if (!log.children.length) {
     renderEmptyState();
   }
+  btn.disabled = q.value.trim() === "";
   q.focus();
 });
