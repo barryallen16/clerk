@@ -15,8 +15,8 @@ os.environ["POLICIES_CSV_PATH"] = str(ROOT / "data" / "hr_policies.csv")
 os.environ["HANDBOOK_MD_PATH"] = str(ROOT / "data" / "employee_handbook.md")
 
 from agent.graph import run_langgraph_workflow
-from agent.orchestrator import run_agentic_workflow
-from database.relational import init_relational_db
+from agent.orchestrator import clear_session, run_agentic_workflow
+from database.relational import init_relational_db, reset_employee_balances
 from database.vector import init_vector_db
 from eval.cases import CASES
 
@@ -28,7 +28,9 @@ def _run_mode(mode_name, runner):
     total_prompt = 0
     total_completion = 0
     for c in CASES:
-        r = runner(c["query"], employee_id=c["employee_id"])
+        clear_session(c["employee_id"])
+        reset_employee_balances(c["employee_id"])
+        r = runner(c["query"], employee_id=c["employee_id"], history=[])
         actual = r.get("tools", [])
         ans = (r.get("answer") or "").lower()
         metrics = r.get("metrics", {})

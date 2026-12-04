@@ -172,3 +172,146 @@ def test_raw_workflow_returns_metrics():
     assert result["metrics"]["completion_tokens"] == 5
 
 
+def test_tool_impersonation_blocked():
+    from database import relational as R
+
+    client = MagicMock()
+    client.chat.completions.create.side_effect = [
+        _make_chat_resp(
+            tool_calls=[
+                _tool_call(
+                    "submit_leave_request",
+                    {"employee_id": "EMP102", "leave_type": "casual", "start_date": "2026-06-10", "total_days": 2},
+                )
+            ]
+        ),
+        _make_chat_resp(content="Cannot book leave for another employee."),
+    ]
+    orchestrator.set_client_for_testing(client)
+    try:
+        result = orchestrator.run_agentic_workflow("Book 2 casual days starting 2026-06-10", employee_id="EMP101", history=[])
+    finally:
+        orchestrator.set_client_for_testing(None)
+
+    assert result["tools"] == []
+    with R._conn() as conn:
+        row = conn.execute("SELECT casual_balance FROM employees WHERE emp_id=?", ("EMP102",)).fetchone()
+        assert row["casual_balance"] == 12
+
+
+def test_booking_guard_resets_after_completed_booking():
+    client = MagicMock()
+    client.chat.completions.create.side_effect = [
+        _make_chat_resp(
+            tool_calls=[
+                _tool_call(
+                    "submit_leave_request",
+                    {"employee_id": "EMP101", "leave_type": "casual", "start_date": "2026-06-10", "total_days": 1},
+                )
+            ]
+        ),
+        _make_chat_resp(content="Leave approved."),
+        _make_chat_resp(
+            tool_calls=[
+                _tool_call(
+                    "submit_leave_request",
+                    {"employee_id": "EMP101", "leave_type": "casual", "start_date": "2026-06-10", "total_days": 1},
+                )
+            ]
+        ),
+        _make_chat_resp(content="Here is the policy info."),
+    ]
+    orchestrator.set_client_for_testing(client)
+    try:
+        r1 = orchestrator.run_agentic_workflow("Book 1 casual leave starting 2026-06-10", employee_id="EMP101", history=[])
+        assert r1["tools"] == ["submit_leave_request"]
+        r2 = orchestrator.run_agentic_workflow("How many casual leaves per year?", employee_id="EMP101", history=r1["history"])
+    finally:
+        orchestrator.set_client_for_testing(None)
+
+    assert r2["tools"] == []
+
+
+def test_history_slice_never_starts_with_orphan_tool():
+    client = MagicMock()
+    captured_messages = []
+
+    def side_effect(*args, **kwargs):
+        captured_messages.extend(kwargs.get("messages", []))
+        return _make_chat_resp(content="ok")
+
+    client.chat.completions.create.side_effect = side_effect
+    history = [
+        {"role": "user", "content": "q0"},
+        {"role": "assistant", "tool_calls": [{"id": "c0", "type": "function", "function": {"name": "vector_search_hr_policy", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "c0", "name": "vector_search_hr_policy", "content": "doc"},
+        {"role": "assistant", "content": "a0"},
+    ] + [{"role": "user", "content": f"u{i}"} for i in range(18)]
+
+    orchestrator.set_client_for_testing(client)
+    try:
+        orchestrator.run_agentic_workflow("new q", employee_id="EMP101", history=history)
+    finally:
+        orchestrator.set_client_for_testing(None)
+
+    assert captured_messages[0]["role"] == "system"
+    assert captured_messages[1]["role"] != "tool"
+
+
+def test_multi_turn_booking_survives_policy_lookup_and_blocks_stale_leak():
+    client = MagicMock()
+    client.chat.completions.create.side_effect = [
+        _make_chat_resp(tool_calls=[_tool_call("vector_search_hr_policy", {"query": "medical leave"})]),
+        _make_chat_resp(content="What start date?"),
+        _make_chat_resp(
+            tool_calls=[
+                _tool_call(
+                    "submit_leave_request",
+                    {"employee_id": "EMP101", "leave_type": "medical", "start_date": "2026-06-10", "total_days": 2},
+                )
+            ]
+        ),
+        _make_chat_resp(content="Approved."),
+        _make_chat_resp(
+            tool_calls=[
+                _tool_call(
+                    "submit_leave_request",
+                    {"employee_id": "EMP101", "leave_type": "medical", "start_date": "2026-06-11", "total_days": 1},
+                )
+            ]
+        ),
+        _make_chat_resp(content="Holiday info."),
+    ]
+    orchestrator.set_client_for_testing(client)
+    try:
+        r1 = orchestrator.run_agentic_workflow("Book 2 medical leave days", employee_id="EMP101", history=[])
+        r2 = orchestrator.run_agentic_workflow("2026-06-10", employee_id="EMP101", history=r1["history"])
+        r3 = orchestrator.run_agentic_workflow("Is 2026-06-11 a holiday?", employee_id="EMP101", history=r2["history"])
+    finally:
+        orchestrator.set_client_for_testing(None)
+
+    assert "submit_leave_request" in r2["tools"]
+    assert r3["tools"] == []
+
+
+def test_non_dict_tool_arguments_handled():
+    result, recorded = orchestrator.execute_tool_call("vector_search_hr_policy", "null", "EMP101", [])
+    assert recorded is True
+    assert isinstance(result, str)
+
+
+def test_llm_error_does_not_overwrite_saved_history():
+    orchestrator._save_history("EMP101", [{"role": "user", "content": "ok"}, {"role": "assistant", "content": "done"}])
+    client = MagicMock()
+    client.chat.completions.create.side_effect = RuntimeError("connection refused")
+    orchestrator.set_client_for_testing(client)
+    try:
+        res = orchestrator.run_agentic_workflow("failing turn", employee_id="EMP101")
+    finally:
+        orchestrator.set_client_for_testing(None)
+
+    assert res["answer"] == ""
+    assert len(orchestrator._load_history("EMP101")) == 2
+
+
+

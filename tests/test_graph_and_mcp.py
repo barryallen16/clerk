@@ -63,3 +63,19 @@ def test_mcp_server_exposes_tools(monkeypatch):
 
     registered = {t.name for t in mcp_server.mcp._tool_manager.list_tools()}
     assert {"vector_search_hr_policy", "submit_leave_request"} <= registered
+
+
+def test_langgraph_max_iters_executes_last_tool_without_orphan_tool_calls():
+    client = MagicMock()
+    client.chat.completions.create.return_value = _make_chat_resp(
+        tool_calls=[_tool_call("vector_search_hr_policy", {"query": "casual leave"})]
+    )
+    orchestrator.set_client_for_testing(client)
+    try:
+        result = graph.run_langgraph_workflow("Loop test", employee_id="EMP101", history=[])
+    finally:
+        orchestrator.set_client_for_testing(None)
+
+    assert len(result["tools"]) == orchestrator.MAX_ITERS
+    assert result["history"][-1]["role"] == "tool"
+

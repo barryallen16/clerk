@@ -1,5 +1,5 @@
 import os
-import sqlite3
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,9 +8,8 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from agent.orchestrator import run_agentic_workflow
-from config import SQL_DB_PATH
-from database.relational import init_relational_db
+from agent.orchestrator import clear_session, run_agentic_workflow
+from database.relational import init_relational_db, reset_employee_balances
 from database.vector import init_vector_db
 
 
@@ -30,8 +29,23 @@ API_AUTH_KEY = os.getenv("API_AUTH_KEY", "")
 
 
 def verify_key(x_api_key: str = Header(default="")):
-    if API_AUTH_KEY and x_api_key != API_AUTH_KEY:
+    if API_AUTH_KEY and not secrets.compare_digest(
+        x_api_key.encode("utf-8"), API_AUTH_KEY.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+
+def _resolve_caller_id(body_emp_id: str | None, header_emp_id: str, default: str) -> str:
+    header_id = header_emp_id.strip()
+    body_id = (body_emp_id or "").strip()
+    if header_id:
+        if body_id and body_id != header_id:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Forbidden: Cannot execute actions as '{body_id}' while authenticated as '{header_id}'",
+            )
+        return header_id
+    return body_id or default
 
 
 class QueryIn(BaseModel):
@@ -53,19 +67,15 @@ class ResetIn(BaseModel):
     employee_id: str | None = None
 
 
-@app.post("/reset")
+@app.post("/reset", dependencies=[Depends(verify_key)])
 def reset_session(
     r: ResetIn | None = None,
     x_employee_id: str = Header(default="", alias="X-Employee-ID"),
 ):
-    emp_id = (x_employee_id or (r.employee_id if r else "") or "EMP123").strip()
-    with sqlite3.connect(SQL_DB_PATH) as conn:
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS sessions (emp_id TEXT PRIMARY KEY, history TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)"
-        )
-        conn.execute("DELETE FROM sessions WHERE emp_id=?", (emp_id,))
-        conn.execute("UPDATE employees SET casual_balance=12, medical_balance=10 WHERE emp_id=?", (emp_id,))
-        conn.commit()
+    emp_id = _resolve_caller_id(r.employee_id if r else None, x_employee_id, default="EMP123")
+    clear_session(emp_id)
+    if not reset_employee_balances(emp_id):
+        raise HTTPException(status_code=404, detail=f"Employee ID '{emp_id}' not found")
     return {"status": "ok", "message": f"Session and leave balances reset for {emp_id}"}
 
 
@@ -74,15 +84,5 @@ def query(
     q: QueryIn,
     x_employee_id: str = Header(default="", alias="X-Employee-ID"),
 ):
-    header_id = x_employee_id.strip()
-    if header_id:
-        if q.employee_id and q.employee_id != header_id:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Forbidden: Cannot execute actions as '{q.employee_id}' while authenticated as '{header_id}'",
-            )
-        caller_id = header_id
-    else:
-        caller_id = q.employee_id or "EMP101"
-
+    caller_id = _resolve_caller_id(q.employee_id, x_employee_id, default="EMP101")
     return run_agentic_workflow(q.query, employee_id=caller_id)

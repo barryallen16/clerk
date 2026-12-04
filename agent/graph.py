@@ -6,14 +6,14 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from agent.orchestrator import (
-    MAX_HISTORY_MESSAGES,
     MAX_ITERS,
     SYSTEM_PROMPT,
     _extract_usage,
+    _finalize_workflow,
     _get_client,
     _load_history,
     _msg_to_dict,
-    _save_history,
+    _slice_history,
     execute_tool_call,
 )
 from agent.tools import hr_agent_tools
@@ -79,10 +79,14 @@ def _tools_node(state: AgentState) -> dict[str, Any]:
 def _route_after_agent(state: AgentState) -> str:
     if state.get("failed") or not state.get("pending_tool_calls"):
         return END
+    return "tools"
+
+
+def _route_after_tools(state: AgentState) -> str:
     if state["iterations"] >= MAX_ITERS:
         log.warning("Max iterations reached")
         return END
-    return "tools"
+    return "agent"
 
 
 def _build_graph():
@@ -91,7 +95,7 @@ def _build_graph():
     builder.add_node("tools", _tools_node)
     builder.add_edge(START, "agent")
     builder.add_conditional_edges("agent", _route_after_agent, {"tools": "tools", END: END})
-    builder.add_edge("tools", "agent")
+    builder.add_conditional_edges("tools", _route_after_tools, {"agent": "agent", END: END})
     return builder.compile()
 
 
@@ -110,8 +114,7 @@ def run_langgraph_workflow(
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT.format(employee_id=employee_id, today_date=today_str)}
     ]
-    if history:
-        messages.extend(history[-MAX_HISTORY_MESSAGES:])
+    messages.extend(_slice_history(history))
     messages.append({"role": "user", "content": user_prompt})
     log.info("User query: %s", user_prompt)
 
@@ -128,15 +131,19 @@ def run_langgraph_workflow(
             "failed": False,
         }
     )
-    serializable = [_msg_to_dict(m) for m in final_state["messages"][1:]]
-    _save_history(employee_id, serializable)
-    return {
-        "tools": final_state["tools_called"],
-        "answer": final_state["answer"],
-        "history": serializable,
-        "metrics": {
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-            "prompt_tokens": final_state["prompt_tokens"],
-            "completion_tokens": final_state["completion_tokens"],
-        },
-    }
+    return _finalize_workflow(
+        employee_id,
+        final_state["messages"],
+        final_state["tools_called"],
+        final_state["answer"],
+        t0,
+        final_state["prompt_tokens"],
+        final_state["completion_tokens"],
+        save=not final_state["failed"],
+    )
+
+
+if __name__ == "__main__":
+    from main import run_cli
+
+    run_cli(run_langgraph_workflow)

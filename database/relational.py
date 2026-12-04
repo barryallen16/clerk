@@ -1,5 +1,6 @@
 import csv
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -16,6 +17,7 @@ LEAVE_BALANCE_COLS = {
 def _conn():
     conn = sqlite3.connect(SQL_DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     try:
         yield conn
         conn.commit()
@@ -59,21 +61,25 @@ def init_relational_db():
 
 
 def _validate_date(s: str) -> bool:
+    if not isinstance(s, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        return False
     try:
         datetime.strptime(s, "%Y-%m-%d")
         return True
-    except (ValueError, TypeError):
+    except ValueError:
         return False
 
 
 def submit_leave_request(employee_id, leave_type, start_date, total_days):
-    leave_type = (leave_type or "").lower()
+    if not isinstance(leave_type, str):
+        return json.dumps({"status": "error", "message": f"Unknown leave type: {leave_type}"})
+    leave_type = leave_type.lower()
     col = LEAVE_BALANCE_COLS.get(leave_type)
     if not col:
         return json.dumps({"status": "error", "message": f"Unknown leave type: {leave_type}"})
     if not _validate_date(start_date):
         return json.dumps({"status": "error", "message": "start_date must be YYYY-MM-DD"})
-    if not isinstance(total_days, int) or total_days <= 0:
+    if isinstance(total_days, bool) or not isinstance(total_days, int) or total_days <= 0:
         return json.dumps({"status": "error", "message": "total_days must be a positive int"})
     with _conn() as conn:
         row = conn.execute(f"SELECT {col} FROM employees WHERE emp_id=?", (employee_id,)).fetchone()
@@ -88,3 +94,24 @@ def submit_leave_request(employee_id, leave_type, start_date, total_days):
             (employee_id, leave_type, start_date, total_days, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
         )
         return json.dumps({"status": "success", "message": f"{leave_type.capitalize()} leave approved.", "new_balance": bal - total_days})
+
+
+def _baseline_balances(employee_id: str) -> tuple[int, int]:
+    try:
+        with open(EMPLOYEES_CSV_PATH, newline="") as f:
+            for row in csv.DictReader(f):
+                if row["emp_id"] == employee_id:
+                    return int(row["medical_balance"]), int(row["casual_balance"])
+    except FileNotFoundError:
+        pass
+    return 10, 12
+
+
+def reset_employee_balances(employee_id: str) -> bool:
+    med, cas = _baseline_balances(employee_id)
+    with _conn() as conn:
+        cur = conn.execute(
+            "UPDATE employees SET medical_balance=?, casual_balance=? WHERE emp_id=?",
+            (med, cas, employee_id),
+        )
+        return cur.rowcount > 0

@@ -76,3 +76,45 @@ def test_header_identity_authoritative(client, monkeypatch):
     assert r.status_code == 200
     assert captured_id == "EMP102"
 
+
+def test_reset_requires_key(client, monkeypatch):
+    monkeypatch.setattr("api.API_AUTH_KEY", "secret123")
+    r = client.post("/reset", json={"employee_id": "EMP101"})
+    assert r.status_code == 401
+
+
+def test_reset_impersonation_blocked(client):
+    r = client.post(
+        "/reset",
+        json={"employee_id": "EMP999"},
+        headers={"X-Employee-ID": "EMP101"},
+    )
+    assert r.status_code == 403
+
+
+def test_reset_restores_csv_baseline_and_clears_session(client):
+    from agent import orchestrator
+    from database import relational as R
+
+    R.submit_leave_request("EMP101", "casual", "2026-06-10", 2)
+    orchestrator._save_history("EMP101", [{"role": "user", "content": "hi"}])
+
+    r = client.post("/reset", headers={"X-Employee-ID": "EMP101"})
+    assert r.status_code == 200
+    assert orchestrator._load_history("EMP101") == []
+    with R._conn() as conn:
+        row = conn.execute("SELECT medical_balance, casual_balance FROM employees WHERE emp_id=?", ("EMP101",)).fetchone()
+        assert (row["medical_balance"], row["casual_balance"]) == (5, 8)
+
+
+def test_non_ascii_api_key_returns_401(client, monkeypatch):
+    monkeypatch.setattr("api.API_AUTH_KEY", "secret123")
+    r = client.post("/query", json={"query": "hi"}, headers=[(b"x-api-key", b"\xe9")])
+    assert r.status_code == 401
+
+
+def test_reset_unknown_employee_returns_404(client):
+    r = client.post("/reset", headers={"X-Employee-ID": "EMP999"})
+    assert r.status_code == 404
+
+

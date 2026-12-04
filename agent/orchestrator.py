@@ -75,6 +75,12 @@ def _save_history(employee_id: str, history):
         )
 
 
+def clear_session(employee_id: str) -> None:
+    _init_sessions_table()
+    with _session_conn() as conn:
+        conn.execute("DELETE FROM sessions WHERE emp_id=?", (employee_id,))
+
+
 MAX_ITERS = 5
 MAX_HISTORY_MESSAGES = 20
 SYSTEM_PROMPT = (
@@ -117,6 +123,58 @@ def _extract_usage(resp: Any) -> tuple[int, int]:
     return (pt if isinstance(pt, int) else 0, ct if isinstance(ct, int) else 0)
 
 
+def _slice_history(history: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    if not history:
+        return []
+    sliced = list(history[-MAX_HISTORY_MESSAGES:])
+    while sliced and isinstance(sliced[0], dict) and sliced[0].get("role") == "tool":
+        sliced.pop(0)
+    while (
+        sliced
+        and isinstance(sliced[-1], dict)
+        and sliced[-1].get("role") == "assistant"
+        and sliced[-1].get("tool_calls")
+    ):
+        sliced.pop()
+    return sliced
+
+
+_BOOKING_KWS = ("book", "apply", "deduct", "request", "take")
+
+
+def _has_booking_kw(text: str) -> bool:
+    return any(k in text for k in _BOOKING_KWS)
+
+
+def _has_date(text: str) -> bool:
+    return bool(re.search(r"\d{4}-\d{2}-\d{2}", text))
+
+
+def _pending_booking_user_text(messages: list[dict[str, Any]]) -> str:
+    last_user_idx = max(
+        (i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "user"),
+        default=-1,
+    )
+    if last_user_idx == -1:
+        return ""
+    turns: list[str] = []
+    for m in reversed(messages[: last_user_idx + 1]):
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        if role == "tool" and m.get("name") == "submit_leave_request":
+            if "Not an explicit booking request" not in (m.get("content") or ""):
+                break
+        elif role == "user":
+            text = (m.get("content") or "").lower()
+            if turns and _has_booking_kw(text) and _has_date(text):
+                break
+            turns.append(text)
+            if len(turns) == 2:
+                break
+    return " ".join(reversed(turns))
+
+
 def execute_tool_call(
     name: str,
     arguments: str | dict[str, Any],
@@ -129,25 +187,31 @@ def execute_tool_call(
         except json.JSONDecodeError:
             args = {}
     else:
-        args = arguments or {}
+        args = arguments
+    if not isinstance(args, dict):
+        args = {}
 
     log.debug("Executing tool: %s %s", name, args)
     if name == "vector_search_hr_policy":
         return vector_search_hr_policy(args.get("query", "")), True
     if name == "submit_leave_request":
-        user_turns = [
-            m.get("content", "")
-            for m in messages
-            if isinstance(m, dict) and m.get("role") == "user"
-        ]
-        combined_user_text = " ".join(user_turns).lower()
-        booking_kw = any(k in combined_user_text for k in ["book", "apply", "deduct", "request", "take"])
-        has_date = bool(re.search(r"\d{4}-\d{2}-\d{2}", combined_user_text))
-        if not (booking_kw and has_date):
+        requested_emp_id = args.get("employee_id")
+        if requested_emp_id and requested_emp_id != employee_id:
+            return (
+                json.dumps(
+                    {
+                        "status": "error",
+                        "message": f"Cannot submit leave for '{requested_emp_id}' while authenticated as '{employee_id}'.",
+                    }
+                ),
+                False,
+            )
+        combined_user_text = _pending_booking_user_text(messages)
+        if not (_has_booking_kw(combined_user_text) and _has_date(combined_user_text)):
             return json.dumps({"status": "error", "message": "Not an explicit booking request; ask user for details."}), False
         return (
             submit_leave_request(
-                employee_id=args.get("employee_id", employee_id),
+                employee_id=employee_id,
                 leave_type=args.get("leave_type"),
                 start_date=args.get("start_date"),
                 total_days=args.get("total_days"),
@@ -155,6 +219,31 @@ def execute_tool_call(
             True,
         )
     return json.dumps({"status": "error", "message": f"unknown tool {name}"}), True
+
+
+def _finalize_workflow(
+    employee_id: str,
+    messages: list[dict[str, Any]],
+    tools_called: list[str],
+    answer: str,
+    t0: float,
+    prompt_tokens: int,
+    completion_tokens: int,
+    save: bool = True,
+) -> dict[str, Any]:
+    serializable = [_msg_to_dict(m) for m in messages[1:]]
+    if save:
+        _save_history(employee_id, serializable)
+    return {
+        "tools": tools_called,
+        "answer": answer,
+        "history": serializable,
+        "metrics": {
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+        },
+    }
 
 
 def run_agentic_workflow(user_prompt, employee_id="EMP123", history=None):
@@ -166,8 +255,7 @@ def run_agentic_workflow(user_prompt, employee_id="EMP123", history=None):
     tools_called = []
     prompt_tokens = 0
     completion_tokens = 0
-    if history:
-        messages.extend(history[-MAX_HISTORY_MESSAGES:])
+    messages.extend(_slice_history(history))
     messages.append({"role": "user", "content": user_prompt})
     log.info("User query: %s", user_prompt)
 
@@ -178,18 +266,9 @@ def run_agentic_workflow(user_prompt, employee_id="EMP123", history=None):
             )
         except Exception:
             log.exception("LLM call failed")
-            serializable = [_msg_to_dict(m) for m in messages[1:]]
-            _save_history(employee_id, serializable)
-            return {
-                "tools": tools_called,
-                "answer": "",
-                "history": serializable,
-                "metrics": {
-                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-                    "prompt_tokens": prompt_tokens,
-                    "completion_tokens": completion_tokens,
-                },
-            }
+            return _finalize_workflow(
+                employee_id, messages, tools_called, "", t0, prompt_tokens, completion_tokens, save=False
+            )
         pt, ct = _extract_usage(resp)
         prompt_tokens += pt
         completion_tokens += ct
@@ -197,18 +276,9 @@ def run_agentic_workflow(user_prompt, employee_id="EMP123", history=None):
         messages.append(_msg_to_dict(msg))
         if not msg.tool_calls:
             log.info("Final agent response: %s", msg.content)
-            serializable = [_msg_to_dict(m) for m in messages[1:]]
-            _save_history(employee_id, serializable)
-            return {
-                "tools": tools_called,
-                "answer": msg.content or "",
-                "history": serializable,
-                "metrics": {
-                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-                    "prompt_tokens": prompt_tokens,
-                    "completion_tokens": completion_tokens,
-                },
-            }
+            return _finalize_workflow(
+                employee_id, messages, tools_called, msg.content or "", t0, prompt_tokens, completion_tokens
+            )
         for tc in msg.tool_calls:
             name = tc.function.name
             result, should_record = execute_tool_call(name, tc.function.arguments, employee_id, messages)
@@ -217,15 +287,4 @@ def run_agentic_workflow(user_prompt, employee_id="EMP123", history=None):
             log.debug("Tool result: %s", result)
             messages.append({"role": "tool", "tool_call_id": tc.id, "name": name, "content": str(result)})
     log.warning("Max iterations reached")
-    serializable = [_msg_to_dict(m) for m in messages[1:]]
-    _save_history(employee_id, serializable)
-    return {
-        "tools": tools_called,
-        "answer": "",
-        "history": serializable,
-        "metrics": {
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens,
-        },
-    }
+    return _finalize_workflow(employee_id, messages, tools_called, "", t0, prompt_tokens, completion_tokens)

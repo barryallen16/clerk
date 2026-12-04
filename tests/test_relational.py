@@ -29,3 +29,13 @@ def test_bad_date(db):
 def test_unknown_type(db):
     r = json.loads(R.submit_leave_request("EMP101", "vacation", "2026-06-10", 1))
     assert r["status"] == "error"
+
+
+def test_bool_days_rejected(db):
+    r = json.loads(R.submit_leave_request("EMP101", "casual", "2026-06-10", True))
+    assert r["status"] == "error"
+
+
+def test_unpadded_date_and_non_string_type_rejected(db):
+    assert json.loads(R.submit_leave_request("EMP101", "casual", "2026-6-1", 1))["status"] == "error"
+    assert json.loads(R.submit_leave_request("EMP101", 123, "2026-06-10", 1))["status"] == "error"
