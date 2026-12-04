@@ -41,6 +41,7 @@ def _agent_node(state: AgentState) -> dict[str, Any]:
             messages=state["messages"],
             tools=hr_agent_tools,
             tool_choice="auto",
+            temperature=0,
         )
     except Exception:
         log.exception("LLM call failed")

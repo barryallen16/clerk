@@ -1,8 +1,7 @@
-import csv
 import os
 import re
 
-from config import HANDBOOK_MD_PATH, POLICIES_CSV_PATH, VECTOR_DB_PATH
+from config import HANDBOOK_MD_PATH, VECTOR_DB_PATH
 
 _client = None
 _collection = None
@@ -68,25 +67,9 @@ def _collection_handle():
         _client = chromadb.PersistentClient(path=VECTOR_DB_PATH)
         _collection = _client.get_or_create_collection(name="hr_policies")
 
-        all_ids, all_metas, all_docs = [], [], []
-
-        if os.path.exists(POLICIES_CSV_PATH):
-            try:
-                with open(POLICIES_CSV_PATH, newline="", encoding="utf-8") as f:
-                    for row in csv.DictReader(f):
-                        all_ids.append(row["policy_id"])
-                        all_metas.append({"source": "csv", "topic": row["topic"]})
-                        all_docs.append(row["policy_text"])
-            except (OSError, csv.Error) as e:
-                print(f"Warning: Failed reading {POLICIES_CSV_PATH}: {e}")
-
         hb_ids, hb_metas, hb_docs = parse_markdown_handbook(HANDBOOK_MD_PATH)
-        all_ids.extend(hb_ids)
-        all_metas.extend(hb_metas)
-        all_docs.extend(hb_docs)
-
-        if all_ids:
-            _collection.upsert(documents=all_docs, metadatas=all_metas, ids=all_ids)
+        if hb_ids:
+            _collection.upsert(documents=hb_docs, metadatas=hb_metas, ids=hb_ids)
 
     return _collection
 

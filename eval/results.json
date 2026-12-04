@@ -1,114 +1,400 @@
 [
   {
+    "mode": "raw",
     "id": "policy_doctor_note",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3287.73,
+      "prompt_tokens": 1432,
+      "completion_tokens": 291
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_casual_count",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2316.71,
+      "prompt_tokens": 1374,
+      "completion_tokens": 206
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_wfh",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3442.84,
+      "prompt_tokens": 1257,
+      "completion_tokens": 327
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_maternity",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2537.05,
+      "prompt_tokens": 1381,
+      "completion_tokens": 198
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_paternity",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3566.09,
+      "prompt_tokens": 1284,
+      "completion_tokens": 336
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_probation_notice",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3022.03,
+      "prompt_tokens": 1282,
+      "completion_tokens": 287
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_probation_wfh",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 4068.81,
+      "prompt_tokens": 1323,
+      "completion_tokens": 401
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_sabbatical",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2988.23,
+      "prompt_tokens": 1396,
+      "completion_tokens": 244
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_equipment_stipend",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2534.09,
+      "prompt_tokens": 1248,
+      "completion_tokens": 208
+    }
   },
   {
+    "mode": "raw",
     "id": "policy_bereavement",
     "tools": [
       "vector_search_hr_policy"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2492.66,
+      "prompt_tokens": 1369,
+      "completion_tokens": 225
+    }
   },
   {
+    "mode": "raw",
     "id": "action_casual_ok",
     "tools": [
+      "vector_search_hr_policy",
       "submit_leave_request"
     ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 5329.91,
+      "prompt_tokens": 2473,
+      "completion_tokens": 531
+    }
   },
   {
+    "mode": "raw",
     "id": "action_medical_ok",
     "tools": [
       "vector_search_hr_policy",
+      "submit_leave_request"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 4548.67,
+      "prompt_tokens": 2345,
+      "completion_tokens": 412
+    }
+  },
+  {
+    "mode": "raw",
+    "id": "action_insufficient",
+    "tools": [
       "vector_search_hr_policy",
       "submit_leave_request"
     ],
-    "tool_match": false,
-    "answer_match": true
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 11213.57,
+      "prompt_tokens": 2479,
+      "completion_tokens": 1181
+    }
   },
   {
-    "id": "action_insufficient",
+    "mode": "raw",
+    "id": "missing_args",
     "tools": [
       "vector_search_hr_policy"
     ],
-    "tool_match": false,
-    "answer_match": false
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 13553.27,
+      "prompt_tokens": 1328,
+      "completion_tokens": 1416
+    }
   },
   {
-    "id": "missing_args",
-    "tools": [],
+    "mode": "langgraph",
+    "id": "policy_doctor_note",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
     "tool_match": true,
-    "answer_match": true
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3519.24,
+      "prompt_tokens": 1432,
+      "completion_tokens": 291
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_casual_count",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2626.58,
+      "prompt_tokens": 1374,
+      "completion_tokens": 214
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_wfh",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3333.66,
+      "prompt_tokens": 1257,
+      "completion_tokens": 327
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_maternity",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2248.03,
+      "prompt_tokens": 1381,
+      "completion_tokens": 198
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_paternity",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3491.52,
+      "prompt_tokens": 1284,
+      "completion_tokens": 336
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_probation_notice",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 3353.08,
+      "prompt_tokens": 1282,
+      "completion_tokens": 287
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_probation_wfh",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 4086.32,
+      "prompt_tokens": 1323,
+      "completion_tokens": 401
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_sabbatical",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2632.15,
+      "prompt_tokens": 1396,
+      "completion_tokens": 244
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_equipment_stipend",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2288.28,
+      "prompt_tokens": 1248,
+      "completion_tokens": 208
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "policy_bereavement",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 2435.49,
+      "prompt_tokens": 1369,
+      "completion_tokens": 225
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "action_casual_ok",
+    "tools": [
+      "vector_search_hr_policy",
+      "submit_leave_request"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 5729.11,
+      "prompt_tokens": 2473,
+      "completion_tokens": 531
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "action_medical_ok",
+    "tools": [
+      "vector_search_hr_policy",
+      "submit_leave_request"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 4204.72,
+      "prompt_tokens": 2345,
+      "completion_tokens": 412
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "action_insufficient",
+    "tools": [
+      "vector_search_hr_policy",
+      "submit_leave_request"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 11435.71,
+      "prompt_tokens": 2479,
+      "completion_tokens": 1181
+    }
+  },
+  {
+    "mode": "langgraph",
+    "id": "missing_args",
+    "tools": [
+      "vector_search_hr_policy"
+    ],
+    "tool_match": true,
+    "answer_match": true,
+    "metrics": {
+      "latency_ms": 13673.77,
+      "prompt_tokens": 1328,
+      "completion_tokens": 1416
+    }
   }
 ]

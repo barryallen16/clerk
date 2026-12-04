@@ -262,7 +262,11 @@ def run_agentic_workflow(user_prompt, employee_id="EMP123", history=None):
     for _ in range(MAX_ITERS):
         try:
             resp = _get_client().chat.completions.create(
-                model=MODEL_NAME, messages=messages, tools=hr_agent_tools, tool_choice="auto"
+                model=MODEL_NAME,
+                messages=messages,
+                tools=hr_agent_tools,
+                tool_choice="auto",
+                temperature=0,
             )
         except Exception:
             log.exception("LLM call failed")

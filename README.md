@@ -140,15 +140,13 @@ uv run python eval/run_eval.py --mode compare
 
 Results are written to `eval/results.json`.
 
-Measured results against local `lfm3-1.7b`:
-- 10/10 policy retrieval across handbook queries
-- 12/14 tool selection
-- 13/14 answer accuracy
+Measured results on `hf.co/LiquidAI/LFM3-1.7B-GGUF:latest` (Colab T4 GPU, `temperature=0`):
+- `raw`: 14/14 tool selection, 14/14 answer and SQLite balance checks, 4.64s average latency
+- `langgraph`: 14/14 tool selection, 14/14 answer and SQLite balance checks, 4.65s average latency
 
-On medical leave, the agent looks up policy rules before booking.
-On requests above the annual allowance (100 days), it checks the policy limit and refuses the deduction.
+The agent checks policy rules before booking leave and blocks deductions above an employee's balance or without required booking arguments.
 
-| Category | Test scenario | Dispatched tool | Answer grounding |
+| Category | Test scenario | Dispatched tool | Result |
 |---|---|---|---|
 | Policy | Doctor certificate requirement (>2 days sick leave) | `vector_search_hr_policy` | Pass |
 | Policy | Annual casual leave allowance (12 days) | `vector_search_hr_policy` | Pass |
@@ -160,10 +158,10 @@ On requests above the annual allowance (100 days), it checks the policy limit an
 | Policy | Sabbatical service threshold (3 continuous years) | `vector_search_hr_policy` | Pass |
 | Policy | Home office equipment allowance ($500 stipend) | `vector_search_hr_policy` | Pass |
 | Policy | Bereavement leave for immediate family (5 days) | `vector_search_hr_policy` | Pass |
-| Action | Approved casual leave balance deduction | `submit_leave_request` | Pass |
+| Action | Approved casual leave balance deduction | `vector_search_hr_policy` + `submit_leave_request` | Pass |
 | Action | Approved medical leave balance deduction | `vector_search_hr_policy` + `submit_leave_request` | Pass |
-| Action | Leave request exceeding annual allowance (100 days) | `vector_search_hr_policy` (Policy ceiling lookup) | Refusal |
-| Guardrail | Rejection on missing date arguments | None (Procedural block) | Pass |
+| Action | Leave request exceeding balance (100 days) | `vector_search_hr_policy` + `submit_leave_request` | Refusal |
+| Guardrail | Missing date arguments | `vector_search_hr_policy` (write blocked) | Pass |
 
 ## What works and what does not
 

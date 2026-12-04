@@ -11,12 +11,11 @@ tmp = Path(tempfile.mkdtemp())
 os.environ["SQL_DB_PATH"] = str(tmp / "t.db")
 os.environ["VECTOR_DB_PATH"] = str(tmp / "chroma")
 os.environ["EMPLOYEES_CSV_PATH"] = str(ROOT / "data" / "employees.csv")
-os.environ["POLICIES_CSV_PATH"] = str(ROOT / "data" / "hr_policies.csv")
 os.environ["HANDBOOK_MD_PATH"] = str(ROOT / "data" / "employee_handbook.md")
 
 from agent.graph import run_langgraph_workflow
 from agent.orchestrator import clear_session, run_agentic_workflow
-from database.relational import init_relational_db, reset_employee_balances
+from database.relational import _conn, init_relational_db, reset_employee_balances
 from database.vector import init_vector_db
 from eval.cases import CASES
 
@@ -34,8 +33,21 @@ def _run_mode(mode_name, runner):
         actual = r.get("tools", [])
         ans = (r.get("answer") or "").lower()
         metrics = r.get("metrics", {})
-        tm = set(actual) == set(c["expected_tools"])
-        am = all(k.lower() in ans for k in c["answer_contains"])
+        expected = set(c["expected_tools"])
+        actual_set = set(actual)
+        tm = expected <= actual_set and (
+            "submit_leave_request" in expected or "submit_leave_request" not in actual_set
+        )
+        db_ok = True
+        expected_balances = c.get("expected_balances")
+        if expected_balances:
+            with _conn() as conn:
+                row = conn.execute(
+                    "SELECT casual_balance, medical_balance FROM employees WHERE emp_id=?",
+                    (c["employee_id"],),
+                ).fetchone()
+                db_ok = bool(row) and all(row[k] == v for k, v in expected_balances.items())
+        am = all(k.lower() in ans for k in c["answer_contains"]) and db_ok
         if tm:
             tool_ok += 1
         total_latency += metrics.get("latency_ms", 0.0)

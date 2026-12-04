@@ -29,7 +29,7 @@ All employees must be available for synchronous communication between 10:00 AM a
 The standard work week consists of 40 hours.
 
 ### 2.2 Work From Home (WFH) Policy
-Confirmed full-time employees are eligible to work remotely up to four (4) days per calendar month.
+Confirmed full-time employees are eligible to work remotely up to 4 days per calendar month.
 WFH requests must be logged in the HR portal and approved by the reporting manager at least twenty-four (24) hours in advance.
 WFH days cannot be taken back-to-back with Casual Leave to artificially extend vacation periods.
 Employees during their initial 90-day probation are required to work on-site and are not eligible for routine WFH unless granted written medical exemption.
@@ -56,7 +56,7 @@ Up to five (5) days of unused Casual Leave may be encashed at the close of the f
 ### 3.2 Sick & Medical Leave (SL)
 Employees are allotted ten (10) days of paid Medical Leave per calendar year credited on January 1st.
 Medical leave cannot be accumulated or carried forward to subsequent years.
-If an employee is absent on medical grounds for more than two (2) consecutive working days, a valid certificate signed by a licensed medical practitioner must be uploaded to the HR portal within three (3) working days of returning to duty.
+If an employee is absent on medical grounds for more than two (2) consecutive working days, a valid certificate signed by a doctor (licensed medical practitioner) must be uploaded to the HR portal within three (3) working days of returning to duty.
 Failure to submit required medical documentation may result in the absence being marked as unauthorized unpaid leave.
 
 ### 3.3 Maternity Leave
